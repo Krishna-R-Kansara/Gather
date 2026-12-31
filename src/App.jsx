@@ -549,7 +549,7 @@ function App() {
         <Route path="*" element={<RequireAuth user={user} authReady={authReady}><NotFoundPage /></RequireAuth>} />
       </Routes>
 
-      {profileSyncError?.userId === user?.$id && <p className="profile-error" role="alert">Your profile could not be synced for member search and friend requests: {profileSyncError.message}</p>}
+      {profileSyncError && user && profileSyncError.userId === user.$id && <p className="profile-error" role="alert">Your profile could not be synced for member search and friend requests: {profileSyncError.message}</p>}
       {location.pathname !== '/chat' && (
         <NavLink className="chat-fab" to="/chat" aria-label="Open chat" title="Chat">
           <FiMessageCircle aria-hidden="true" />
