@@ -435,6 +435,20 @@ function AuthPage({ user, onAuthenticated }) {
   )
 }
 
+function RequireAuth({ user, authReady, children }) {
+  const location = useLocation()
+
+  if (!authReady) {
+    return <div className="todo-card auth-loading" role="status">Checking your session…</div>
+  }
+
+  if (!user) {
+    return <Navigate to="/auth" replace state={{ from: location }} />
+  }
+
+  return children
+}
+
 function App() {
   const location = useLocation()
   const [user, setUser] = useState(null)
@@ -506,16 +520,13 @@ function App() {
 
       <Routes>
         <Route path="/" element={<Posts user={user} />} />
-        <Route
-          path="/tasks"
-          element={authReady ? (user ? <TodoPage user={user} /> : <Navigate to="/auth" replace state={{ from: { pathname: '/tasks' } }} />) : <div className="todo-card auth-loading" role="status">Checking your session…</div>}
-        />
+        <Route path="/tasks" element={<RequireAuth user={user} authReady={authReady}><TodoPage user={user} /></RequireAuth>} />
         <Route path="/blogs" element={<Navigate to="/" replace />} />
-        <Route path="/chat" element={<Chat user={user} authReady={authReady} />} />
-        <Route path="/about" element={<AboutPage />} />
+        <Route path="/chat" element={<RequireAuth user={user} authReady={authReady}><Chat user={user} authReady={authReady} /></RequireAuth>} />
+        <Route path="/about" element={<RequireAuth user={user} authReady={authReady}><AboutPage /></RequireAuth>} />
         <Route path="/auth" element={authReady ? <AuthPage user={user} onAuthenticated={setUser} /> : <div className="todo-card auth-loading" role="status">Checking your session…</div>} />
         <Route path="/signup" element={authReady ? <AuthPage user={user} onAuthenticated={setUser} /> : <div className="todo-card auth-loading" role="status">Checking your session…</div>} />
-        <Route path="*" element={<NotFoundPage />} />
+        <Route path="*" element={<RequireAuth user={user} authReady={authReady}><NotFoundPage /></RequireAuth>} />
       </Routes>
 
       {location.pathname !== '/chat' && (
