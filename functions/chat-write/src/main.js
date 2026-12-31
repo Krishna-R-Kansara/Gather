@@ -77,8 +77,63 @@ module.exports = async ({ req, res, log, error }) => {
     return [...forward, ...reverse].some((request) => request.status === 'accepted')
   }
 
+  async function listRequestsForUser(field, userId, status) {
+    const result = await tablesDB.listRows({
+      databaseId,
+      tableId: friendRequestsTableId,
+      queries: [
+        Query.equal(field, userId),
+        Query.equal('status', status),
+        Query.orderDesc('$createdAt'),
+        Query.limit(100),
+      ],
+    })
+    return result.rows
+  }
+
   try {
     const payload = req.bodyJson || {}
+    if (payload.action === 'getProfile') {
+      const userId = typeof payload.userId === 'string' ? payload.userId.trim() : ''
+      if (!userId) return json(res, 400, { message: 'Choose a profile to view.' })
+      const profile = await tablesDB.getRow({ databaseId, tableId: profilesTableId, rowId: userId })
+      return json(res, 200, {
+        userId: profile.userId,
+        displayName: profile.displayName,
+        avatarFileId: profile.avatarFileId || '',
+      })
+    }
+
+    if (payload.action === 'getRelationship') {
+      const otherUserId = typeof payload.otherUserId === 'string' ? payload.otherUserId.trim() : ''
+      if (!otherUserId || otherUserId === callerId) return json(res, 400, { message: 'Choose another Gather member.' })
+      const [outgoing, incoming] = await Promise.all([
+        listPairRequests(callerId, otherUserId),
+        listPairRequests(otherUserId, callerId),
+      ])
+      const accepted = [...outgoing, ...incoming].find((request) => request.status === 'accepted')
+      if (accepted) return json(res, 200, { status: 'friends', request: accepted })
+      const sent = outgoing.find((request) => request.status === 'pending')
+      if (sent) return json(res, 200, { status: 'outgoing', request: sent })
+      const received = incoming.find((request) => request.status === 'pending')
+      if (received) return json(res, 200, { status: 'incoming', request: received })
+      return json(res, 200, { status: 'none', request: null })
+    }
+
+    if (payload.action === 'listFriendRequests') {
+      const [incoming, outgoing, acceptedByUser, acceptedByOther] = await Promise.all([
+        listRequestsForUser('recipientId', callerId, 'pending'),
+        listRequestsForUser('requesterId', callerId, 'pending'),
+        listRequestsForUser('recipientId', callerId, 'accepted'),
+        listRequestsForUser('requesterId', callerId, 'accepted'),
+      ])
+      return json(res, 200, {
+        incoming,
+        outgoing,
+        friends: [...acceptedByUser, ...acceptedByOther],
+      })
+    }
+
     if (payload.action === 'syncProfile') {
       const displayName = typeof payload.displayName === 'string'
         ? payload.displayName.trim().slice(0, 128) || 'Gather member'

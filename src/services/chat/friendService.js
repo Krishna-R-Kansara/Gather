@@ -1,7 +1,4 @@
-import { Query } from 'appwrite'
-import {
-  chatDatabase, chatFriendRequestsTable, tablesDB,
-} from '../../appwrite.js'
+import { chatFriendRequestsTable, tablesDB } from '../../appwrite.js'
 import { runChatWriteFunction } from './chatWriteFunction.js'
 
 function requireFriendRequests() {
@@ -10,67 +7,18 @@ function requireFriendRequests() {
   }
 }
 
-async function listPairRequests(requesterId, recipientId) {
-  const result = await tablesDB.listRows({
-    databaseId: chatDatabase,
-    tableId: chatFriendRequestsTable,
-    queries: [
-      Query.equal('requesterId', requesterId),
-      Query.equal('recipientId', recipientId),
-      Query.limit(100),
-    ],
-  })
-  return result.rows.sort((first, second) => second.$createdAt.localeCompare(first.$createdAt))
+export async function getRelationship(profileUserId) {
+  requireFriendRequests()
+  return runChatWriteFunction({ action: 'getRelationship', otherUserId: profileUserId })
 }
 
-export async function getRelationship(currentUserId, profileUserId) {
+export async function listFriendRequests() {
   requireFriendRequests()
-  const [outgoing, incoming] = await Promise.all([
-    listPairRequests(currentUserId, profileUserId),
-    listPairRequests(profileUserId, currentUserId),
-  ])
-  const accepted = [...outgoing, ...incoming].find((request) => request.status === 'accepted')
-  if (accepted) return { status: 'friends', request: accepted }
-  const sent = outgoing.find((request) => request.status === 'pending')
-  if (sent) return { status: 'outgoing', request: sent }
-  const received = incoming.find((request) => request.status === 'pending')
-  if (received) return { status: 'incoming', request: received }
-  return { status: 'none', request: null }
-}
-
-export async function listFriendRequests(userId) {
-  requireFriendRequests()
-  const [incomingResult, outgoingResult, incomingFriends, outgoingFriends] = await Promise.all([
-    tablesDB.listRows({
-      databaseId: chatDatabase,
-      tableId: chatFriendRequestsTable,
-      queries: [Query.equal('recipientId', userId), Query.equal('status', 'pending'), Query.orderDesc('$createdAt'), Query.limit(100)],
-    }),
-    tablesDB.listRows({
-      databaseId: chatDatabase,
-      tableId: chatFriendRequestsTable,
-      queries: [Query.equal('requesterId', userId), Query.equal('status', 'pending'), Query.orderDesc('$createdAt'), Query.limit(100)],
-    }),
-    tablesDB.listRows({
-      databaseId: chatDatabase,
-      tableId: chatFriendRequestsTable,
-      queries: [Query.equal('recipientId', userId), Query.equal('status', 'accepted'), Query.orderDesc('$updatedAt'), Query.limit(100)],
-    }),
-    tablesDB.listRows({
-      databaseId: chatDatabase,
-      tableId: chatFriendRequestsTable,
-      queries: [Query.equal('requesterId', userId), Query.equal('status', 'accepted'), Query.orderDesc('$updatedAt'), Query.limit(100)],
-    }),
-  ])
-  return {
-    incoming: incomingResult.rows,
-    outgoing: outgoingResult.rows,
-    friends: [...incomingFriends.rows, ...outgoingFriends.rows],
-  }
+  return runChatWriteFunction({ action: 'listFriendRequests' })
 }
 
 export async function listAcceptedFriendIds(userId) {
-  const { friends } = await listFriendRequests(userId)
+  const { friends } = await listFriendRequests()
   return [...new Set(friends.map((request) => (
     request.requesterId === userId ? request.recipientId : request.requesterId
   )))]

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { FiCheck, FiClock, FiUserPlus, FiUsers, FiX } from 'react-icons/fi'
+import { FiCheck, FiChevronDown, FiUserPlus, FiUsers, FiX } from 'react-icons/fi'
 import { getProfiles } from '../services/chat/conversationService.js'
 import {
   cancelFriendRequest, listFriendRequests, respondToFriendRequest,
@@ -13,7 +13,7 @@ function profileLink(userId, profiles, children) {
 }
 
 async function loadFriendData(userId) {
-  const requests = await listFriendRequests(userId)
+  const requests = await listFriendRequests()
   const ids = [...new Set([
     ...requests.incoming.map((request) => request.requesterId),
     ...requests.outgoing.map((request) => request.recipientId),
@@ -21,6 +21,21 @@ async function loadFriendData(userId) {
   ])]
   const profileRows = await getProfiles(ids)
   return { requests, profiles: Object.fromEntries(profileRows.map((profile) => [profile.userId, profile])) }
+}
+
+function RequestList({ title, count, requests, children, emptyMessage }) {
+  return (
+    <details className="friends-dropdown">
+      <summary>
+        <span>{title}</span>
+        <span className="friends-dropdown-count">{count}</span>
+        <FiChevronDown className="friends-dropdown-chevron" aria-hidden="true" />
+      </summary>
+      <div className="friends-dropdown-list">
+        {requests.length ? children : <p className="friends-dropdown-empty">{emptyMessage}</p>}
+      </div>
+    </details>
+  )
 }
 
 export default function Friends({ user }) {
@@ -80,30 +95,42 @@ export default function Friends({ user }) {
       </header>
       {error && <p className="profile-error" role="alert">{error}</p>}
       {loading ? <p className="profile-status" role="status">Loading your connections…</p> : <>
-        <section className="friends-section" aria-labelledby="incoming-title">
-          <div className="profile-section-heading"><div><span className="profile-kicker">WAITING FOR YOU</span><h2 id="incoming-title">Incoming requests</h2></div><span>{requests.incoming.length}</span></div>
-          {requests.incoming.length ? requests.incoming.map((request) => {
-            const profile = profiles[request.requesterId]
-            return <article className="friend-row" key={request.$id}>
-              <ProfileAvatar className="friend-avatar" name={profile?.displayName} avatarFileId={profile?.avatarFileId} />
-              <div className="friend-row-copy">{profileLink(request.requesterId, profiles)}<small>Wants to connect with you</small></div>
-              <button className="profile-action primary" type="button" disabled={busyId === request.$id} onClick={() => updateRequest(request, () => respondToFriendRequest(request.$id, 'accepted'))}><FiCheck aria-hidden="true" />Accept</button>
-              <button className="profile-action secondary compact" type="button" disabled={busyId === request.$id} onClick={() => updateRequest(request, () => respondToFriendRequest(request.$id, 'declined'))} aria-label={`Decline request from ${profile?.displayName || 'Gather member'}`}><FiX aria-hidden="true" /></button>
-            </article>
-          }) : <p className="profile-empty">No incoming requests.</p>}
-        </section>
+        <div className="friends-request-grid">
+          <RequestList title="Incoming requests" count={requests.incoming.length} requests={requests.incoming} emptyMessage="No incoming requests.">
+            {requests.incoming.map((request) => {
+              const profile = profiles[request.requesterId]
+              return (
+                <article className="friend-row" key={request.$id}>
+                  <Link className="friend-avatar-link" to={`/profile/${encodeURIComponent(request.requesterId)}`} aria-label={`View ${profile?.displayName || 'Gather member'}'s profile`}>
+                    <ProfileAvatar className="friend-avatar" name={profile?.displayName} avatarFileId={profile?.avatarFileId} />
+                  </Link>
+                  <div className="friend-row-copy">{profileLink(request.requesterId, profiles)}</div>
+                  <div className="friend-row-actions">
+                    <button className="friend-icon-action accept" type="button" disabled={busyId === request.$id} onClick={() => updateRequest(request, () => respondToFriendRequest(request.$id, 'accepted'))} aria-label={`Accept request from ${profile?.displayName || 'Gather member'}`} title="Accept"><FiCheck aria-hidden="true" /></button>
+                    <button className="friend-icon-action reject" type="button" disabled={busyId === request.$id} onClick={() => updateRequest(request, () => respondToFriendRequest(request.$id, 'declined'))} aria-label={`Reject request from ${profile?.displayName || 'Gather member'}`} title="Reject"><FiX aria-hidden="true" /></button>
+                  </div>
+                </article>
+              )
+            })}
+          </RequestList>
 
-        <section className="friends-section" aria-labelledby="outgoing-title">
-          <div className="profile-section-heading"><div><span className="profile-kicker">SENT BY YOU</span><h2 id="outgoing-title">Pending requests</h2></div><span>{requests.outgoing.length}</span></div>
-          {requests.outgoing.length ? requests.outgoing.map((request) => {
-            const profile = profiles[request.recipientId]
-            return <article className="friend-row" key={request.$id}>
-              <ProfileAvatar className="friend-avatar" name={profile?.displayName} avatarFileId={profile?.avatarFileId} />
-              <div className="friend-row-copy">{profileLink(request.recipientId, profiles)}<small><FiClock aria-hidden="true" /> Waiting for a response</small></div>
-              <button className="profile-action secondary" type="button" disabled={busyId === request.$id} onClick={() => updateRequest(request, () => cancelFriendRequest(request.$id))}><FiX aria-hidden="true" />Cancel</button>
-            </article>
-          }) : <p className="profile-empty">No pending requests.</p>}
-        </section>
+          <RequestList title="Pending requests" count={requests.outgoing.length} requests={requests.outgoing} emptyMessage="No pending requests.">
+            {requests.outgoing.map((request) => {
+              const profile = profiles[request.recipientId]
+              return (
+                <article className="friend-row" key={request.$id}>
+                  <Link className="friend-avatar-link" to={`/profile/${encodeURIComponent(request.recipientId)}`} aria-label={`View ${profile?.displayName || 'Gather member'}'s profile`}>
+                    <ProfileAvatar className="friend-avatar" name={profile?.displayName} avatarFileId={profile?.avatarFileId} />
+                  </Link>
+                  <div className="friend-row-copy">{profileLink(request.recipientId, profiles)}</div>
+                  <div className="friend-row-actions">
+                    <button className="friend-icon-action reject" type="button" disabled={busyId === request.$id} onClick={() => updateRequest(request, () => cancelFriendRequest(request.$id))} aria-label={`Cancel request to ${profile?.displayName || 'Gather member'}`} title="Cancel request"><FiX aria-hidden="true" /></button>
+                  </div>
+                </article>
+              )
+            })}
+          </RequestList>
+        </div>
 
         <section className="friends-section" aria-labelledby="friends-list-title">
           <div className="profile-section-heading"><div><span className="profile-kicker"><FiUsers aria-hidden="true" /> YOUR CONNECTIONS</span><h2 id="friends-list-title">Friends</h2></div><span>{requests.friends.length}</span></div>

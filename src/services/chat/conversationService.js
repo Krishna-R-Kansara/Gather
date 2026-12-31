@@ -62,12 +62,8 @@ export async function getProfiles(userIds) {
 
 export async function getProfile(userId) {
   requireChatDatabase()
-  try {
-    return await tablesDB.getRow({ databaseId: chatDatabase, tableId: chatProfilesTable, rowId: userId })
-  } catch (error) {
-    if (error?.code === 404) return null
-    throw error
-  }
+  const profile = await runChatWriteFunction({ action: 'getProfile', userId })
+  return profile.userId ? profile : null
 }
 
 export async function getOrCreateConversation(currentUser, otherProfile) {

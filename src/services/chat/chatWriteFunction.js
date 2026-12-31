@@ -31,14 +31,9 @@ export async function runChatWriteFunction(data) {
   } catch {
     throw new Error('The Appwrite function did not return JSON. Deploy the chat-write source from functions/chat-write, not the Starter template.')
   }
-  const expectsRow = [
-    'createConversation',
-    'createMessage',
-    'sendFriendRequest',
-    'respondFriendRequest',
-    'cancelFriendRequest',
-  ].includes(data.action)
-  if (!result || typeof result !== 'object' || (expectsRow && !result.$id)) {
+  const expectsRow = ['createConversation', 'createMessage', 'sendFriendRequest', 'respondFriendRequest', 'cancelFriendRequest'].includes(data.action)
+  const expectsPayload = ['getProfile', 'getRelationship', 'listFriendRequests'].includes(data.action)
+  if (!result || typeof result !== 'object' || (expectsRow && !result.$id) || (expectsPayload && !Object.keys(result).length)) {
     const responsePreview = (execution.responseBody || '(empty response body)').slice(0, 240)
     throw new Error(`Function "${chatWriteFunction}" returned no chat row (HTTP ${execution.responseStatusCode}). Response: ${responsePreview}. Check that the deployed function uses functions/chat-write/src/main.js and that its createConversation/createMessage actions return the created row.`)
   }

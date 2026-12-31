@@ -13,14 +13,6 @@ function formatDate(value) {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 }
 
-function loadProfileData(userId, user, isOwnProfile) {
-  return Promise.all([
-    getProfile(userId),
-    listPostsByAuthor(userId),
-    isOwnProfile ? Promise.resolve({ status: 'self', request: null }) : getRelationship(user.$id, userId),
-  ])
-}
-
 export default function Profile({ user }) {
   const { userId } = useParams()
   const location = useLocation()
@@ -36,27 +28,37 @@ export default function Profile({ user }) {
   const fallbackName = location.state?.displayName || 'Gather member'
 
   const refresh = useCallback(async () => {
-    try {
-      const [profileRow, postRows, relation] = await loadProfileData(userId, user, isOwnProfile)
-      setProfile(profileRow)
-      setPosts(postRows)
-      setRelationship(relation)
-      setError('')
-    } catch (loadError) {
-      setError(loadError.message || 'Could not load this profile.')
-    }
-  }, [isOwnProfile, user, userId])
+    const [profileResult, postsResult, relationshipResult] = await Promise.allSettled([
+      getProfile(userId),
+      listPostsByAuthor(userId),
+      isOwnProfile ? Promise.resolve({ status: 'self', request: null }) : getRelationship(userId),
+    ])
+    const errors = []
+    if (profileResult.status === 'fulfilled') setProfile(profileResult.value)
+    else errors.push(`Profile: ${profileResult.reason?.message || 'could not load.'}`)
+    if (postsResult.status === 'fulfilled') setPosts(postsResult.value)
+    else errors.push(`Posts: ${postsResult.reason?.message || 'could not load.'}`)
+    if (relationshipResult.status === 'fulfilled') setRelationship(relationshipResult.value)
+    else errors.push(`Friend requests: ${relationshipResult.reason?.message || 'could not load.'}`)
+    setError(errors.join(' '))
+  }, [isOwnProfile, userId])
 
   useEffect(() => {
     let cancelled = false
-    loadProfileData(userId, user, isOwnProfile).then(([profileRow, postRows, relation]) => {
+    Promise.allSettled([
+      getProfile(userId),
+      listPostsByAuthor(userId),
+      isOwnProfile ? Promise.resolve({ status: 'self', request: null }) : getRelationship(userId),
+    ]).then(([profileResult, postsResult, relationshipResult]) => {
       if (cancelled) return
-      setProfile(profileRow)
-      setPosts(postRows)
-      setRelationship(relation)
-      setError('')
-    }).catch((loadError) => {
-      if (!cancelled) setError(loadError.message || 'Could not load this profile.')
+      const errors = []
+      if (profileResult.status === 'fulfilled') setProfile(profileResult.value)
+      else errors.push(`Profile: ${profileResult.reason?.message || 'could not load.'}`)
+      if (postsResult.status === 'fulfilled') setPosts(postsResult.value)
+      else errors.push(`Posts: ${postsResult.reason?.message || 'could not load.'}`)
+      if (relationshipResult.status === 'fulfilled') setRelationship(relationshipResult.value)
+      else errors.push(`Friend requests: ${relationshipResult.reason?.message || 'could not load.'}`)
+      setError(errors.join(' '))
     }).finally(() => {
       if (!cancelled) setLoadedUserId(userId)
     })
@@ -117,7 +119,7 @@ export default function Profile({ user }) {
         </header>
 
         {error && <p className="profile-error" role="alert">{error}</p>}
-        {!profile && !isOwnProfile && <p className="profile-error" role="status">This member’s profile is not available yet.</p>}
+        {!profile && !isOwnProfile && !error && <p className="profile-error" role="status">This member’s profile is not available yet.</p>}
         <section className="profile-posts" aria-labelledby="profile-posts-title">
           <div className="profile-section-heading"><div><span className="profile-kicker">FROM THE COMMUNITY</span><h2 id="profile-posts-title">Posts by {displayName}</h2></div><span>{posts.length}</span></div>
           {posts.length ? posts.map((post) => (
