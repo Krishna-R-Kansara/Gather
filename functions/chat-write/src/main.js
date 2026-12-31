@@ -12,6 +12,13 @@ function participantPermissions(participantIds, includeDelete = false) {
   ])
 }
 
+function friendRequestPermissions(requesterId, recipientId) {
+  return [
+    Permission.read(Role.user(requesterId)),
+    Permission.read(Role.user(recipientId)),
+  ]
+}
+
 module.exports = async ({ req, res, log, error }) => {
   const callerId = req.headers['x-appwrite-user-id']
   if (!callerId) return json(res, 401, { message: 'Sign in before using chat.' })
@@ -23,8 +30,9 @@ module.exports = async ({ req, res, log, error }) => {
   const profilesTableId = process.env.CHAT_PROFILES_TABLE_ID
   const conversationsTableId = process.env.CHAT_CONVERSATIONS_TABLE_ID
   const messagesTableId = process.env.CHAT_MESSAGES_TABLE_ID
+  const friendRequestsTableId = process.env.CHAT_FRIEND_REQUESTS_TABLE_ID
   const bucketId = process.env.CHAT_BUCKET_ID
-  if (!endpoint || !projectId || !databaseId || !profilesTableId || !conversationsTableId || !messagesTableId) {
+  if (!endpoint || !projectId || !databaseId || !profilesTableId || !conversationsTableId || !messagesTableId || !friendRequestsTableId) {
     const missing = [
       ['APPWRITE_FUNCTION_API_ENDPOINT', endpoint],
       ['APPWRITE_FUNCTION_PROJECT_ID', projectId],
@@ -32,6 +40,7 @@ module.exports = async ({ req, res, log, error }) => {
       ['CHAT_PROFILES_TABLE_ID', profilesTableId],
       ['CHAT_CONVERSATIONS_TABLE_ID', conversationsTableId],
       ['CHAT_MESSAGES_TABLE_ID', messagesTableId],
+      ['CHAT_FRIEND_REQUESTS_TABLE_ID', friendRequestsTableId],
     ].filter(([, value]) => !value).map(([name]) => name)
     error(`Chat write function is missing variables: ${missing.join(', ')}`)
     return json(res, 500, { message: 'Chat writes are not configured in Appwrite yet.' })
@@ -46,6 +55,27 @@ module.exports = async ({ req, res, log, error }) => {
   const client = new Client().setEndpoint(endpoint).setProject(projectId).setKey(apiKey)
   const tablesDB = new TablesDB(client)
   const storage = new Storage(client)
+
+  async function listPairRequests(requesterId, recipientId) {
+    const result = await tablesDB.listRows({
+      databaseId,
+      tableId: friendRequestsTableId,
+      queries: [
+        Query.equal('requesterId', requesterId),
+        Query.equal('recipientId', recipientId),
+        Query.limit(100),
+      ],
+    })
+    return result.rows
+  }
+
+  async function areFriends(firstUserId, secondUserId) {
+    const [forward, reverse] = await Promise.all([
+      listPairRequests(firstUserId, secondUserId),
+      listPairRequests(secondUserId, firstUserId),
+    ])
+    return [...forward, ...reverse].some((request) => request.status === 'accepted')
+  }
 
   try {
     const payload = req.bodyJson || {}
@@ -111,6 +141,9 @@ module.exports = async ({ req, res, log, error }) => {
       if (!otherUserId || otherUserId === callerId) return json(res, 400, { message: 'Choose another member to chat with.' })
       const otherProfile = await tablesDB.getRow({ databaseId, tableId: profilesTableId, rowId: otherUserId })
       if (otherProfile.userId !== otherUserId) return json(res, 404, { message: 'That Gather member could not be found.' })
+      if (!await areFriends(callerId, otherUserId)) {
+        return json(res, 403, { message: 'You can start a chat after this member accepts your friend request.' })
+      }
 
       const participants = [callerId, otherUserId].sort()
       const found = await tablesDB.listRows({
@@ -133,6 +166,73 @@ module.exports = async ({ req, res, log, error }) => {
       return json(res, 201, conversation)
     }
 
+    if (payload.action === 'sendFriendRequest') {
+      const otherUserId = typeof payload.otherUserId === 'string' ? payload.otherUserId.trim() : ''
+      if (!otherUserId || otherUserId === callerId) return json(res, 400, { message: 'Choose another Gather member.' })
+      const otherProfile = await tablesDB.getRow({ databaseId, tableId: profilesTableId, rowId: otherUserId })
+      if (otherProfile.userId !== otherUserId) return json(res, 404, { message: 'That Gather member could not be found.' })
+
+      const [outgoing, incoming] = await Promise.all([
+        listPairRequests(callerId, otherUserId),
+        listPairRequests(otherUserId, callerId),
+      ])
+      if ([...outgoing, ...incoming].some((request) => request.status === 'accepted')) {
+        return json(res, 409, { message: 'You are already friends with this member.' })
+      }
+      if (incoming.some((request) => request.status === 'pending')) {
+        return json(res, 409, { message: 'This member has already sent you a request. Accept it from their profile.' })
+      }
+      const existingRequest = outgoing.find((request) => request.status === 'pending')
+      if (existingRequest) return json(res, 200, existingRequest)
+
+      const request = await tablesDB.createRow({
+        databaseId,
+        tableId: friendRequestsTableId,
+        rowId: ID.unique(),
+        data: { requesterId: callerId, recipientId: otherUserId, status: 'pending' },
+        permissions: friendRequestPermissions(callerId, otherUserId),
+      })
+      return json(res, 201, request)
+    }
+
+    if (payload.action === 'respondFriendRequest') {
+      const requestId = typeof payload.requestId === 'string' ? payload.requestId.trim() : ''
+      const status = payload.status
+      if (!requestId || !['accepted', 'declined'].includes(status)) {
+        return json(res, 400, { message: 'Choose a valid friend request and response.' })
+      }
+      const request = await tablesDB.getRow({ databaseId, tableId: friendRequestsTableId, rowId: requestId })
+      if (request.recipientId !== callerId) return json(res, 403, { message: 'Only the recipient can respond to this friend request.' })
+      if (request.status !== 'pending') {
+        if (request.status === status) return json(res, 200, request)
+        return json(res, 409, { message: 'This friend request has already been handled.' })
+      }
+      const updatedRequest = await tablesDB.updateRow({
+        databaseId,
+        tableId: friendRequestsTableId,
+        rowId: requestId,
+        data: { status },
+        permissions: friendRequestPermissions(request.requesterId, request.recipientId),
+      })
+      return json(res, 200, updatedRequest)
+    }
+
+    if (payload.action === 'cancelFriendRequest') {
+      const requestId = typeof payload.requestId === 'string' ? payload.requestId.trim() : ''
+      if (!requestId) return json(res, 400, { message: 'Choose a friend request to cancel.' })
+      const request = await tablesDB.getRow({ databaseId, tableId: friendRequestsTableId, rowId: requestId })
+      if (request.requesterId !== callerId) return json(res, 403, { message: 'Only the sender can cancel this friend request.' })
+      if (request.status !== 'pending') return json(res, 409, { message: 'This friend request has already been handled.' })
+      const updatedRequest = await tablesDB.updateRow({
+        databaseId,
+        tableId: friendRequestsTableId,
+        rowId: requestId,
+        data: { status: 'cancelled' },
+        permissions: friendRequestPermissions(request.requesterId, request.recipientId),
+      })
+      return json(res, 200, updatedRequest)
+    }
+
     if (payload.action === 'createMessage') {
       const conversationId = typeof payload.conversationId === 'string' ? payload.conversationId : ''
       const body = typeof payload.body === 'string' ? payload.body.trim() : ''
@@ -143,6 +243,10 @@ module.exports = async ({ req, res, log, error }) => {
 
       const conversation = await tablesDB.getRow({ databaseId, tableId: conversationsTableId, rowId: conversationId })
       if (!conversation.participants.includes(callerId)) return json(res, 403, { message: 'You are not a member of this conversation.' })
+      const otherUserId = conversation.participants.find((userId) => userId !== callerId)
+      if (conversation.participants.length !== 2 || !otherUserId || !await areFriends(callerId, otherUserId)) {
+        return json(res, 403, { message: 'You can send messages after both members accept the friend request.' })
+      }
 
       let attachment
       if (attachmentId) {

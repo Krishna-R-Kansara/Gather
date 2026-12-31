@@ -1,12 +1,12 @@
 import { Query } from 'appwrite'
 import {
-  chatConversationsTable, chatDatabase, chatProfilesTable, tablesDB,
+  chatConversationsTable, chatDatabase, chatFriendRequestsTable, chatProfilesTable, tablesDB,
 } from '../../appwrite.js'
 import { runChatWriteFunction } from './chatWriteFunction.js'
 
 function requireChatDatabase() {
-  if (!tablesDB || !chatDatabase || !chatConversationsTable || !chatProfilesTable) {
-    throw new Error('Chat is not configured yet. Add your TablesDB ID and chat table IDs to .env, then restart the dev server.')
+  if (!tablesDB || !chatDatabase || !chatConversationsTable || !chatFriendRequestsTable || !chatProfilesTable) {
+    throw new Error('Chat is not configured yet. Add your TablesDB ID and profile, conversation, message, and friend-request table IDs to .env, then restart the dev server.')
   }
 }
 
@@ -58,6 +58,16 @@ export async function getProfiles(userIds) {
     queries: [Query.equal('userId', userIds), Query.limit(Math.min(userIds.length, 100))],
   })
   return result.rows
+}
+
+export async function getProfile(userId) {
+  requireChatDatabase()
+  try {
+    return await tablesDB.getRow({ databaseId: chatDatabase, tableId: chatProfilesTable, rowId: userId })
+  } catch (error) {
+    if (error?.code === 404) return null
+    throw error
+  }
 }
 
 export async function getOrCreateConversation(currentUser, otherProfile) {

@@ -20,6 +20,11 @@ function isImageAttachment(name = '') {
   return /\.(avif|gif|jpe?g|png|webp|bmp|svg)$/i.test(name)
 }
 
+function ProfileName({ userId, name }) {
+  if (!userId) return <strong className="blog-profile-name">{name}</strong>
+  return <NavLink className="blog-profile-link" to={`/profile/${encodeURIComponent(userId)}`} state={{ displayName: name }}>{name}</NavLink>
+}
+
 export default function Posts({ user }) {
   const [posts, setPosts] = useState([])
   const [likes, setLikes] = useState([])
@@ -211,7 +216,7 @@ export default function Posts({ user }) {
           return <article className="blog-post" key={post.$id}>
             <header className="blog-post-header">
               <ProfileAvatar className="blog-avatar" name={authorProfiles[post.authorId]?.displayName || post.authorName || 'U'} avatarFileId={authorProfiles[post.authorId]?.avatarFileId} />
-              <div className="blog-post-byline"><strong>{authorProfiles[post.authorId]?.displayName || post.authorName}</strong><time dateTime={post.$createdAt}>{formatDate(post.$createdAt)}</time></div>
+              <div className="blog-post-byline"><ProfileName userId={post.authorId} name={authorProfiles[post.authorId]?.displayName || post.authorName} /><time dateTime={post.$createdAt}>{formatDate(post.$createdAt)}</time></div>
               {isOwner && <div className="blog-owner-actions"><button type="button" onClick={() => startEdit(post)} aria-label="Edit post"><FiEdit2 /></button><button type="button" onClick={() => deletePost(post)} aria-label="Delete post"><FiTrash2 /></button></div>}
             </header>
             <h2>{post.title}</h2>
@@ -220,7 +225,7 @@ export default function Posts({ user }) {
               ? <a className="blog-image-link" href={storage.getFileView(appwriteBucketId, post.attachmentId)} target="_blank" rel="noreferrer"><img className="blog-image" src={storage.getFileView(appwriteBucketId, post.attachmentId)} alt={post.attachmentName || 'Image attached to blog post'} loading="lazy" /></a>
               : <a className="blog-attachment" href={storage.getFileView(appwriteBucketId, post.attachmentId)} target="_blank" rel="noreferrer"><FiPaperclip aria-hidden="true" />{post.attachmentName || 'View attachment'}</a>)}
             <div className="blog-post-actions"><button className={isLiked ? 'liked' : ''} type="button" onClick={() => toggleLike(post)} aria-pressed={isLiked}><FiHeart aria-hidden="true" />{postLikes.length} {postLikes.length === 1 ? 'like' : 'likes'}</button><span><FiMessageCircle aria-hidden="true" />{postComments.length} {postComments.length === 1 ? 'comment' : 'comments'}</span></div>
-            <div className="blog-comments">{postComments.map((comment) => <div className="blog-comment" key={comment.$id}><strong>{authorProfiles[comment.authorId]?.displayName || comment.authorName}</strong><p>{comment.body}</p></div>)}
+            <div className="blog-comments">{postComments.map((comment) => <div className="blog-comment" key={comment.$id}><ProfileName userId={comment.authorId} name={authorProfiles[comment.authorId]?.displayName || comment.authorName} /><p>{comment.body}</p></div>)}
               <form className="blog-comment-form" onSubmit={(event) => addComment(event, post)}><label className="sr-only" htmlFor={`comment-${post.$id}`}>Write a comment</label><input id={`comment-${post.$id}`} value={commentDrafts[post.$id] || ''} onChange={(event) => setCommentDrafts((current) => ({ ...current, [post.$id]: event.target.value }))} maxLength={2000} placeholder={user ? 'Write a comment…' : 'Sign in to comment'} /><button type="submit" disabled={!commentDrafts[post.$id]?.trim()} aria-label="Post comment"><FiPlus /></button></form>
             </div>
           </article>

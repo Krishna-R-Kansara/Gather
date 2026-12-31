@@ -21,7 +21,7 @@ export default function ChatSidebar({ conversations, profiles, onlineUserIds, ac
         {loading ? <Loader label="Loading conversations" /> : conversations.length ? conversations.map((conversation) => {
           const partnerId = conversation.participants.find((id) => id !== user.$id)
           return <ConversationItem key={conversation.$id} conversation={conversation} profile={profiles[partnerId]} online={onlineUserIds?.has(partnerId)} selected={activeId === conversation.$id} onClick={() => onSelectConversation(conversation.$id)} />
-        }) : <div className="chat-no-conversations"><span><FiMessageSquare aria-hidden="true" /></span><strong>No conversations yet</strong><p>Search for a Gather member above to say hello.</p></div>}
+        }) : <div className="chat-no-conversations"><span><FiMessageSquare aria-hidden="true" /></span><strong>No conversations yet</strong><p>Find a member and send a friend request. You can chat after they accept.</p></div>}
       </div>
       <div className="chat-sidebar-footer"><ProfileAvatar className="chat-avatar" name={user.name || user.email || 'U'} avatarFileId={profiles[user.$id]?.avatarFileId} /><span><strong>{user.name || user.email}</strong><small>Signed in to Gather</small></span><span className="chat-you-tag">YOU</span></div>
     </aside>

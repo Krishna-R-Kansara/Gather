@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ensureOwnProfile, getOrCreateConversation, getProfiles, listConversations } from '../../services/chat/conversationService.js'
+import { ensureOwnProfile, getProfiles, listConversations } from '../../services/chat/conversationService.js'
+import { listAcceptedFriendIds } from '../../services/chat/friendService.js'
 import { getChatClearTimes } from '../../services/chat/messageService.js'
 import { subscribeToConversations } from '../../services/chat/chatRealtime.js'
 import { listChatPresence, subscribeToPresenceEvents } from '../../services/chat/presenceService.js'
@@ -7,7 +8,7 @@ import { listChatPresence, subscribeToPresenceEvents } from '../../services/chat
 function chatLoadError(step, error) {
   const detail = error?.message || 'Unknown Appwrite error.'
   if (error?.code === 401 || error?.code === 403 || /not authorized|permission/i.test(detail)) {
-    return `Appwrite denied ${step}. Check chat_profiles has Any → Read with Row Security on, and confirm the active chat-write deployment grants owner access to profile rows. Conversations and messages must keep Row Security on, with participant access granted by the function. (${detail})`
+    return `Appwrite denied ${step}. Check chat_profiles has Any → Read with Row Security on, chat_friend_requests has Row Security on with no table-level access, and the active chat-write deployment grants access to request participants. Conversations and messages must keep Row Security on, with participant access granted by the function. (${detail})`
   }
   return `${step}: ${detail}`
 }
@@ -21,9 +22,17 @@ export default function useConversations(user) {
 
   const refresh = useCallback(async () => {
     if (!user) return
-    const documents = await listConversations(user.$id)
-    const clearTimes = await getChatClearTimes(documents.map((conversation) => conversation.$id)).catch(() => ({}))
-    const visibleDocuments = documents.map((conversation) => {
+    const [documents, acceptedFriendIds] = await Promise.all([
+      listConversations(user.$id),
+      listAcceptedFriendIds(user.$id),
+    ])
+    const acceptedFriends = new Set(acceptedFriendIds)
+    const visibleConversations = documents.filter((conversation) => {
+      const partnerId = conversation.participants.find((participantId) => participantId !== user.$id)
+      return conversation.participants.length === 2 && acceptedFriends.has(partnerId)
+    })
+    const clearTimes = await getChatClearTimes(visibleConversations.map((conversation) => conversation.$id)).catch(() => ({}))
+    const visibleDocuments = visibleConversations.map((conversation) => {
       const clearedAt = clearTimes[conversation.$id]
       const lastMessageIsCleared = clearedAt && conversation.lastMessageAt
         && Date.parse(conversation.lastMessageAt) <= Date.parse(clearedAt)
@@ -32,7 +41,7 @@ export default function useConversations(user) {
         : conversation
     })
     setConversations(visibleDocuments)
-    const profileIds = [...new Set([...documents.flatMap((conversation) => conversation.participants), user.$id])]
+    const profileIds = [...new Set([...visibleConversations.flatMap((conversation) => conversation.participants), user.$id])]
     try {
       const profileDocuments = await getProfiles(profileIds)
       setProfiles(Object.fromEntries(profileDocuments.map((profile) => [profile.userId, profile])))
@@ -119,27 +128,9 @@ export default function useConversations(user) {
     }
   }, [refresh, user])
 
-  const startConversation = useCallback(async (otherProfile) => {
-    setError('')
-    try {
-      const conversation = await getOrCreateConversation(user, otherProfile)
-      const clearTimes = await getChatClearTimes([conversation.$id]).catch(() => ({}))
-      const clearedAt = clearTimes[conversation.$id]
-      const visibleConversation = clearedAt && conversation.lastMessageAt && Date.parse(conversation.lastMessageAt) <= Date.parse(clearedAt)
-        ? { ...conversation, lastMessage: '', lastMessageAt: '' }
-        : conversation
-      setProfiles((current) => ({ ...current, [otherProfile.userId]: otherProfile }))
-      setConversations((current) => [visibleConversation, ...current.filter((item) => item.$id !== conversation.$id)])
-      return visibleConversation
-    } catch (startError) {
-      setError(startError.message || 'Could not start this conversation.')
-      return null
-    }
-  }, [user])
-
   const onlineUserIds = new Set(Object.values(presenceRows)
     .filter((presence) => presence.status !== 'offline')
     .map((presence) => presence.userId))
 
-  return { conversations, profiles, onlineUserIds, loading, error, setError, refresh, startConversation }
+  return { conversations, profiles, onlineUserIds, loading, error, setError, refresh }
 }

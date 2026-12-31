@@ -1,5 +1,5 @@
 import { Component, useState } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { FiMessageCircle } from 'react-icons/fi'
 import { ChatProvider } from '../context/ChatContext.jsx'
 import useChat from '../context/useChat.js'
@@ -44,8 +44,16 @@ class ChatErrorBoundary extends Component {
 
 function ChatWorkspace() {
   const { user } = useChat()
-  const { conversations, profiles, onlineUserIds, loading, error, setError, refresh, startConversation } = useConversations(user)
-  const [activeId, setActiveId] = useState('')
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const requestedConversationId = searchParams.get('conversationId')
+  const { conversations, profiles, onlineUserIds, loading, error, setError, refresh } = useConversations(user)
+  const [selectedConversationId, setSelectedConversationId] = useState('')
+  const activeId = selectedConversationId || (
+    conversations.some((conversation) => conversation.$id === requestedConversationId)
+      ? requestedConversationId
+      : ''
+  )
   const activeConversation = conversations.find((conversation) => conversation.$id === activeId) || null
   const partnerId = activeConversation?.participants.find((id) => id !== user.$id) || ''
   const partnerProfile = profiles[partnerId]
@@ -55,8 +63,7 @@ function ChatWorkspace() {
   const displayedError = messageError
 
   async function chooseProfile(profile) {
-    const conversation = await startConversation(profile)
-    if (conversation) setActiveId(conversation.$id)
+    navigate(`/profile/${encodeURIComponent(profile.userId)}`)
   }
 
   async function clearActiveChat() {
@@ -73,7 +80,7 @@ function ChatWorkspace() {
         loading={loading}
         error={error}
         onDismissError={() => setError('')}
-        onSelectConversation={setActiveId}
+        onSelectConversation={setSelectedConversationId}
         onSelectUser={chooseProfile}
       />
       <div className="chat-main-panel">
@@ -94,7 +101,10 @@ function ChatWorkspace() {
             onSendStart={typing.onSendStart}
             onStopTyping={typing.onStopTyping}
             onSent={typing.onSend}
-            onBack={() => setActiveId('')}
+            onBack={() => {
+              setSelectedConversationId('')
+              if (requestedConversationId) navigate('/chat', { replace: true })
+            }}
           />
         ) : <><ChatEmptyState /><div className="chat-main-footnote"><FiMessageCircle aria-hidden="true" /> Your conversations stay private to the people in them.</div></>}
       </div>

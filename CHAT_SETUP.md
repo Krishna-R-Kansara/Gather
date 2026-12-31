@@ -4,6 +4,7 @@ Chat uses the existing TablesDB database. Add this value to `.env` alongside the
 
 ```env
 VITE_APPWRITE_CHAT_WRITE_FUNCTION_ID=6b34f071001a43628b67
+VITE_APPWRITE_CHAT_FRIEND_REQUESTS_TABLE_ID=chat_friend_requests
 ```
 
 Restart Vite after changing `.env`.
@@ -62,9 +63,26 @@ The browser client cannot grant another account’s user ID permission. The serv
    - `CHAT_PROFILES_TABLE_ID`: `6b34e63e0012599ba222`.
    - `CHAT_CONVERSATIONS_TABLE_ID`: `6b34e69800053548bcac`.
    - `CHAT_MESSAGES_TABLE_ID`: `6b34e6e90004101062b6`.
+   - `CHAT_FRIEND_REQUESTS_TABLE_ID`: the ID of the `chat_friend_requests` table created below.
    - `CHAT_BUCKET_ID`: use the value of `VITE_APPWRITE_BUCKET_ID` from `.env`.
 8. Redeploy if you changed function variables, then restart Vite. The function ID already set in this project’s `.env` is `6b34f071001a43628b67`.
 
 Under **Settings → Scopes**, grant `rows.read`, `rows.write`, `files.read`, and `files.write`. Appwrite automatically supplies the function’s short-lived API key at runtime; the function uses that key, so you do not need to create or paste a separate API key variable.
 
 The browser still reads conversations and messages with the current user’s session. Row Security and the row permissions created by the function restrict those reads to participants.
+
+## Friend requests and profiles
+
+Create a `chat_friend_requests` table in the same TablesDB database. Add these required Varchar columns:
+
+| Column | Length | Required | Index |
+| --- | ---: | :---: | --- |
+| `requesterId` | 36 | Yes | Key |
+| `recipientId` | 36 | Yes | Key |
+| `status` | 16 | Yes | Key |
+
+Add composite Key indexes for `(requesterId, recipientId)`, `(recipientId, status)`, and `(requesterId, status)`. Enable **Row Security** and do not grant table-level access. The chat-write function grants each request Read access to its sender and recipient; only the server function may update it. Requests use `pending`, `accepted`, `declined`, and `cancelled` statuses. Set `VITE_APPWRITE_CHAT_FRIEND_REQUESTS_TABLE_ID` in the Vercel environment and local `.env` to the table ID.
+
+Also set the Appwrite function variable `CHAT_FRIEND_REQUESTS_TABLE_ID` to the same table ID. Redeploy the function from the updated `functions/chat-write/chat-write-deployment.tar.gz`. The function checks an accepted request before creating a conversation and before every message write. Existing conversations are hidden until both people are friends.
+
+Signed-in members can view profiles, send/cancel requests, accept/decline incoming requests, and start a conversation with an accepted friend. Profile pages list public posts by that author. Add a Key index on `authorId` in the blog posts collection so profile post queries can be filtered efficiently.

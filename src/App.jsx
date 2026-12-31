@@ -5,12 +5,21 @@ import { FiArrowRight, FiCheck, FiCloud, FiLogOut, FiMessageCircle, FiMoon, FiPa
 import { account, appwriteBucketId, appwriteConfigured, storage } from './appwrite.js'
 import Posts from './Posts.jsx'
 import Chat from './pages/Chat.jsx'
+import Friends from './pages/Friends.jsx'
+import Profile from './pages/Profile.jsx'
 import AccountSettings from './components/account/AccountSettings.jsx'
+import { ensureOwnProfile } from './services/chat/conversationService.js'
 import './App.css'
 
 const STORAGE_KEY = 'donezo-tasks'
 const filters = ['All', 'Active', 'Completed']
 const priorities = ['Low', 'Medium', 'High']
+
+function syncPublicProfile(user, onError) {
+  return ensureOwnProfile(user)
+    .then(() => onError(null))
+    .catch((error) => onError({ userId: user.$id, message: error.message || 'Could not set up your public profile.' }))
+}
 
 function getUploadErrorMessage(error) {
   if (error?.code === 401) {return 'Your Appwrite session is no longer valid. Sign out, sign in again, and retry the upload.'
@@ -361,7 +370,7 @@ function NotFoundPage() {
   )
 }
 
-function AuthPage({ user, onAuthenticated }) {
+function AuthPage({ user, onAuthenticated, onProfileSyncError }) {
   const navigate = useNavigate()
   const location = useLocation()
   const mode = location.pathname === '/signup' ? 'signup' : 'signin'
@@ -387,6 +396,7 @@ function AuthPage({ user, onAuthenticated }) {
       await account.createEmailPasswordSession({ email, password })
       const signedInUser = await account.get()
       onAuthenticated(signedInUser)
+      syncPublicProfile(signedInUser, onProfileSyncError)
       navigate(location.state?.from?.pathname || '/tasks', { replace: true })
     } catch (error) {
       setErrorMessage(error.message || 'Authentication failed. Please try again.')
@@ -395,7 +405,10 @@ function AuthPage({ user, onAuthenticated }) {
     }
   }
 
-  if (user) return <AccountSettings user={user} onUpdated={onAuthenticated} />
+  if (user) return <AccountSettings user={user} onUpdated={(updatedUser) => {
+    onAuthenticated(updatedUser)
+    syncPublicProfile(updatedUser, onProfileSyncError)
+  }} />
 
   return (
     <section className="todo-card auth-card" aria-labelledby="auth-title">
@@ -453,6 +466,7 @@ function App() {
   const location = useLocation()
   const [user, setUser] = useState(null)
   const [authReady, setAuthReady] = useState(false)
+  const [profileSyncError, setProfileSyncError] = useState(null)
   const [isDark, setIsDark] = useState(() => {
     const savedTheme = localStorage.getItem('donezo-theme')
     return savedTheme ? savedTheme === 'dark' : true
@@ -469,7 +483,10 @@ function App() {
       setAuthReady(true)
       return
     }
-    account.get().then(setUser).catch(() => setUser(null)).finally(() => setAuthReady(true))
+    account.get().then((signedInUser) => {
+      setUser(signedInUser)
+      syncPublicProfile(signedInUser, setProfileSyncError)
+    }).catch(() => setUser(null)).finally(() => setAuthReady(true))
   }, [])
 
   async function signOut() {
@@ -491,6 +508,7 @@ function App() {
         <nav className="main-nav" aria-label="Main navigation">
           <NavLink to="/tasks">Tasks</NavLink>
           <NavLink to="/">Posts</NavLink>
+          {user && <NavLink to="/friends">Friends</NavLink>}
           <NavLink to="/about">About</NavLink>
           <NavLink
             className="account-nav-link"
@@ -523,12 +541,15 @@ function App() {
         <Route path="/tasks" element={<RequireAuth user={user} authReady={authReady}><TodoPage user={user} /></RequireAuth>} />
         <Route path="/blogs" element={<Navigate to="/" replace />} />
         <Route path="/chat" element={<RequireAuth user={user} authReady={authReady}><Chat user={user} authReady={authReady} /></RequireAuth>} />
+        <Route path="/friends" element={<RequireAuth user={user} authReady={authReady}><Friends user={user} /></RequireAuth>} />
+        <Route path="/profile/:userId" element={<RequireAuth user={user} authReady={authReady}><Profile user={user} /></RequireAuth>} />
         <Route path="/about" element={<RequireAuth user={user} authReady={authReady}><AboutPage /></RequireAuth>} />
-        <Route path="/auth" element={authReady ? <AuthPage user={user} onAuthenticated={setUser} /> : <div className="todo-card auth-loading" role="status">Checking your session…</div>} />
-        <Route path="/signup" element={authReady ? <AuthPage user={user} onAuthenticated={setUser} /> : <div className="todo-card auth-loading" role="status">Checking your session…</div>} />
+        <Route path="/auth" element={authReady ? <AuthPage user={user} onAuthenticated={setUser} onProfileSyncError={setProfileSyncError} /> : <div className="todo-card auth-loading" role="status">Checking your session…</div>} />
+        <Route path="/signup" element={authReady ? <AuthPage user={user} onAuthenticated={setUser} onProfileSyncError={setProfileSyncError} /> : <div className="todo-card auth-loading" role="status">Checking your session…</div>} />
         <Route path="*" element={<RequireAuth user={user} authReady={authReady}><NotFoundPage /></RequireAuth>} />
       </Routes>
 
+      {profileSyncError?.userId === user?.$id && <p className="profile-error" role="alert">Your profile could not be synced for member search and friend requests: {profileSyncError.message}</p>}
       {location.pathname !== '/chat' && (
         <NavLink className="chat-fab" to="/chat" aria-label="Open chat" title="Chat">
           <FiMessageCircle aria-hidden="true" />

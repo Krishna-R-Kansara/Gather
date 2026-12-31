@@ -11,6 +11,7 @@ const chatDatabaseId = import.meta.env.VITE_APPWRITE_CHAT_DATABASE_ID
 const chatProfilesTableId = import.meta.env.VITE_APPWRITE_CHAT_PROFILES_TABLE_ID
 const chatConversationsTableId = import.meta.env.VITE_APPWRITE_CHAT_CONVERSATIONS_TABLE_ID
 const chatMessagesTableId = import.meta.env.VITE_APPWRITE_CHAT_MESSAGES_TABLE_ID
+const chatFriendRequestsTableId = import.meta.env.VITE_APPWRITE_CHAT_FRIEND_REQUESTS_TABLE_ID
 const chatWriteFunctionId = import.meta.env.VITE_APPWRITE_CHAT_WRITE_FUNCTION_ID
 
 export const appwriteAuthConfigured = Boolean(endpoint && projectId)
@@ -21,13 +22,14 @@ export const blogDatabase = blogDatabaseId
 export const blogPostsCollection = blogPostsCollectionId
 export const blogLikesCollection = blogLikesCollectionId
 export const blogCommentsCollection = blogCommentsCollectionId
-export const appwriteChatConfigured = Boolean(chatDatabaseId && chatProfilesTableId && chatConversationsTableId && chatMessagesTableId && chatWriteFunctionId)
+export const appwriteChatConfigured = Boolean(chatDatabaseId && chatProfilesTableId && chatConversationsTableId && chatMessagesTableId && chatFriendRequestsTableId && chatWriteFunctionId)
 export const appwriteChatWriteConfigured = Boolean(chatWriteFunctionId)
 export const chatWriteFunction = chatWriteFunctionId
 export const chatDatabase = chatDatabaseId
 export const chatProfilesTable = chatProfilesTableId
 export const chatConversationsTable = chatConversationsTableId
 export const chatMessagesTable = chatMessagesTableId
+export const chatFriendRequestsTable = chatFriendRequestsTableId
 
 let storage = null
 let account = null
