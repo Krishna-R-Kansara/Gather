@@ -1,4 +1,4 @@
-import { chatFriendRequestsTable, tablesDB } from '../../appwrite.js'
+import { chatDatabase, chatFriendRequestsTable, tablesDB } from '../../appwrite.js'
 import { runChatWriteFunction } from './chatWriteFunction.js'
 
 function requireFriendRequests() {
