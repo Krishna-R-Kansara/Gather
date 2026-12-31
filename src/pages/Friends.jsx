@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { FiCheck, FiChevronDown, FiUserPlus, FiUsers, FiX } from 'react-icons/fi'
-import { getProfiles } from '../services/chat/conversationService.js'
+import { Link, useNavigate } from 'react-router-dom'
+import { FiCheck, FiChevronDown, FiMessageCircle, FiUsers, FiX } from 'react-icons/fi'
+import { getOrCreateConversation, getProfiles } from '../services/chat/conversationService.js'
 import {
   cancelFriendRequest, listFriendRequests, respondToFriendRequest,
 } from '../services/chat/friendService.js'
@@ -39,6 +39,7 @@ function RequestList({ title, count, requests, children, emptyMessage }) {
 }
 
 export default function Friends({ user }) {
+  const navigate = useNavigate()
   const [requests, setRequests] = useState({ incoming: [], outgoing: [], friends: [] })
   const [profiles, setProfiles] = useState({})
   const [loading, setLoading] = useState(true)
@@ -81,6 +82,20 @@ export default function Friends({ user }) {
       await refresh()
     } catch (actionError) {
       setError(actionError.message || 'Could not update this friend request.')
+    } finally {
+      setBusyId('')
+    }
+  }
+
+  async function openChat(friendId, profile, requestId) {
+    if (!profile) return
+    setBusyId(requestId)
+    setError('')
+    try {
+      const conversation = await getOrCreateConversation(user, profile)
+      navigate(`/chat?conversationId=${encodeURIComponent(conversation.$id)}`)
+    } catch (chatError) {
+      setError(chatError.message || 'Could not open this conversation.')
     } finally {
       setBusyId('')
     }
@@ -140,7 +155,7 @@ export default function Friends({ user }) {
             return <article className="friend-row" key={request.$id}>
               <ProfileAvatar className="friend-avatar" name={profile?.displayName} avatarFileId={profile?.avatarFileId} />
               <div className="friend-row-copy">{profileLink(friendId, profiles)}<small>Friend</small></div>
-              <Link className="profile-action primary" to={`/profile/${encodeURIComponent(friendId)}`}><FiUserPlus aria-hidden="true" />View profile</Link>
+              <button className="profile-action primary" type="button" disabled={busyId === request.$id || !profile} onClick={() => openChat(friendId, profile, request.$id)}><FiMessageCircle aria-hidden="true" />{busyId === request.$id ? 'Opening…' : 'Chat'}</button>
             </article>
           }) : <p className="profile-empty">Accepted connections will appear here.</p>}
         </section>
