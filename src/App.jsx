@@ -436,6 +436,7 @@ function AuthPage({ user, onAuthenticated }) {
 }
 
 function App() {
+  const location = useLocation()
   const [user, setUser] = useState(null)
   const [authReady, setAuthReady] = useState(false)
   const [isDark, setIsDark] = useState(() => {
@@ -474,11 +475,17 @@ function App() {
           Gather<span className="brand-period">.</span>
         </NavLink>
         <nav className="main-nav" aria-label="Main navigation">
+          <NavLink to="/tasks">Tasks</NavLink>
           <NavLink to="/">Posts</NavLink>
-          <NavLink to="/chat">Chat</NavLink>
-          <NavLink className="nav-secondary" to="/tasks">Tasks</NavLink>
           <NavLink to="/about">About</NavLink>
-          <NavLink to="/auth">{user ? 'Account' : 'Sign in'}</NavLink>
+          <NavLink
+            className="account-nav-link"
+            to="/auth"
+            aria-label={user ? 'Account' : 'Sign in'}
+            title={user ? 'Account' : 'Sign in'}
+          >
+            <FiUser aria-hidden="true" />
+          </NavLink>
           {!user && <NavLink className="nav-signup" to="/signup">Sign up</NavLink>}
           {user && (
             <button className="signout-button" type="button" onClick={signOut} aria-label="Sign out" title={`Sign out ${user.email}`}>
@@ -511,6 +518,12 @@ function App() {
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
 
+      {location.pathname !== '/chat' && (
+        <NavLink className="chat-fab" to="/chat" aria-label="Open chat" title="Chat">
+          <FiMessageCircle aria-hidden="true" />
+          <span>Chat</span>
+        </NavLink>
+      )}
       <p className="page-footnote">A little space for what’s on your mind.</p>
     </main>
   )
