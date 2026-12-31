@@ -1,0 +1,10 @@
+@import '../styles/chat/ChatSidebar.css';
+@import '../styles/chat/ChatWindow.css';
+@import '../styles/chat/MessageBubble.css';
+@import '../styles/chat/MessageInput.css';
+@import '../styles/chat/ChatResponsive.css';
+
+.chat-fatal-error { display: grid; gap: 12px; width: min(100%, 560px); margin: 36px auto; padding: 24px; border: 1px solid #75443f; border-radius: 14px; color: #e7d8d5; background: #2b211f; }
+.chat-fatal-error h1 { margin: 0; font-size: 20px; }
+.chat-fatal-error p { overflow-wrap: anywhere; color: #d5b8b2; font-size: 13px; line-height: 1.6; }
+.chat-fatal-error button { justify-self: start; padding: 9px 13px; border: 0; border-radius: 8px; color: #fff; background: #507a57; }

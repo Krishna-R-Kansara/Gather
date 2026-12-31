@@ -1,0 +1,7 @@
+{
+  "name": "gather-chat-write",
+  "private": true,
+  "dependencies": {
+    "node-appwrite": "^20.0.0"
+  }
+}

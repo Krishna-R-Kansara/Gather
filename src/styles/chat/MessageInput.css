@@ -1,0 +1,19 @@
+.chat-message-input { display: grid; gap: 0; padding: 12px 13px 10px; border: 1px solid #e5ebe3; border-radius: 14px; background: #fbfcfa; box-shadow: 0 5px 17px rgb(42 62 47 / 3%); transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease; }
+.chat-message-input:focus-within { border-color: #a5bea5; background: #fff; box-shadow: 0 0 0 3px rgb(111 151 120 / 9%), 0 7px 20px rgb(42 62 47 / 4%); }
+.chat-typing.chat-compose-typing { width: fit-content; margin: 0 0 7px 2px; padding: 0; border: 0; border-radius: 0; color: #8c998d; background: transparent; font-size: 9px; }
+.chat-message-compose { display: flex; align-items: flex-end; gap: 8px; }
+.chat-file-picker { display: none; }
+.chat-attach-button, .chat-selected-file button { display: grid; width: 27px; height: 27px; flex: 0 0 auto; place-items: center; border: 0; border-radius: 8px; color: #829184; background: transparent; }
+.chat-attach-button:hover:not(:disabled), .chat-selected-file button:hover { color: #507c59; background: #edf3eb; }
+.chat-attach-button:disabled { opacity: .5; }
+.chat-attach-button svg { width: 15px; height: 15px; }
+.chat-selected-file { display: flex; max-width: 100%; align-items: center; gap: 7px; margin: 0 0 7px 2px; color: #728174; font-size: 9px; }
+.chat-selected-file > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-selected-file > svg { flex: 0 0 auto; }
+.chat-selected-file button { width: 20px; height: 20px; }
+.chat-selected-file button svg { width: 12px; height: 12px; }
+.chat-message-compose textarea { width: 100%; min-height: 27px; max-height: 132px; resize: vertical; border: 0; outline: 0; color: #46564a; background: transparent; font-size: 11px; line-height: 1.6; }
+.chat-message-compose textarea::placeholder { color: #a1aaa2; }
+.chat-emoji-button { display: grid; width: 27px; height: 27px; flex: 0 0 auto; place-items: center; border: 0; border-radius: 8px; color: #9aa89b; background: transparent; }
+.chat-emoji-button:disabled { opacity: .62; }
+.chat-emoji-button svg { width: 15px; height: 15px; }
